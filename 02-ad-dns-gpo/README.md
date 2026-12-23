@@ -108,9 +108,9 @@ Puis depuis l'interface web (`https://10.0.10.254`) :
 pfSense affiche un avertissement : le suffixe `.local` est réservé au mDNS (Bonjour, Avahi). Dans un lab isolé, ce n'est pas gênant. En entreprise, on prend un sous-domaine d'un vrai nom (`ad.entreprise.fr`).
 
 <p align="center">
-  <img src="29-pfsense-assistant.png" width="520" alt="Assistant pfSense">
+  <img src="captures/29-pfsense-assistant.png" width="520" alt="Assistant pfSense">
   &nbsp;
-  <img src="28-pfsense-mise-a-jour.png" width="380" alt="pfSense 2.9.2">
+  <img src="captures/28-pfsense-mise-a-jour.png" width="380" alt="pfSense 2.9.2">
   <br><i>Assistant : nom fw01, domaine lab.local (avec l'avertissement sur .local) · pfSense à jour en 2.9.2</i>
 </p>
 
@@ -402,16 +402,16 @@ Dans pfSense :
 pfSense lit les règles **de haut en bas et s'arrête à la première qui correspond**. La règle Block ne vise que le pare-feu lui-même : le DNS (53) et Internet restent ouverts pour tout le monde.
 
 <p align="center">
-  <img src="30-pfsense-alias-admin-hosts.png" width="520" alt="Alias ADMIN_HOSTS">
+  <img src="captures/30-pfsense-alias-admin-hosts.png" width="520" alt="Alias ADMIN_HOSTS">
   &nbsp;
-  <img src="32-pfsense-regles-lan.png" width="520" alt="Règles LAN">
+  <img src="captures/32-pfsense-regles-lan.png" width="520" alt="Règles LAN">
   <br><i>Alias ADMIN_HOSTS · la règle Pass du rebond est au-dessus de la règle Block</i>
 </p>
 
 <p align="center">
-  <img src="33-pfsense-pc01-bloque.png" height="260" alt="PC-01 bloqué">
+  <img src="captures/33-pfsense-pc01-bloque.png" height="260" alt="PC-01 bloqué">
   &nbsp;
-  <img src="34-pfsense-fs01-ok.png" height="260" alt="SRV-FS01 autorisé">
+  <img src="captures/34-pfsense-fs01-ok.png" height="260" alt="SRV-FS01 autorisé">
   <br><i>Même compte admin : depuis PC-01, la page ne répond pas · depuis SRV-FS01, page de connexion pfSense</i>
 </p>
 
@@ -439,23 +439,23 @@ Get-ADDefaultDomainPasswordPolicy
 ```
 
 <p align="center">
-  <img src="35-politique-mdp.png" width="460" alt="Stratégie de mot de passe">
+  <img src="captures/35-politique-mdp.png" width="460" alt="Stratégie de mot de passe">
   &nbsp;
-  <img src="36-politique-verrouillage.png" width="460" alt="Stratégie de verrouillage">
+  <img src="captures/36-politique-verrouillage.png" width="460" alt="Stratégie de verrouillage">
   <br><i>Stratégie de mot de passe · stratégie de verrouillage</i>
 </p>
 
 <p align="center">
-  <img src="37-politique-verifiee.png" width="560" alt="Get-ADDefaultDomainPasswordPolicy">
+  <img src="captures/37-politique-verifiee.png" width="560" alt="Get-ADDefaultDomainPasswordPolicy">
   <br><i>En haut, les anciennes valeurs (GPO pas encore appliquée) · en bas, après le gpupdate : 5 tentatives, 15 min, 365 jours</i>
 </p>
 
 **Test** : 5 mauvais mots de passe sur PC-01 avec `camille.faure` → compte verrouillé. Sur le DC, l'événement **4740** indique le compte verrouillé **et le poste d'où venaient les tentatives** (PC-01).
 
 <p align="center">
-  <img src="38-compte-verrouille.png" height="260" alt="Compte verrouillé">
+  <img src="captures/38-compte-verrouille.png" height="260" alt="Compte verrouillé">
   &nbsp;
-  <img src="39-evenement-4740.png" height="260" alt="Événement 4740">
+  <img src="captures/39-evenement-4740.png" height="260" alt="Événement 4740">
   <br><i>Ce que voit l'utilisateur · événement 4740 : camille.faure verrouillée, tentatives depuis PC-01</i>
 </p>
 
@@ -473,9 +473,9 @@ La délégation est sur l'OU `Utilisateurs` seulement : les comptes `adm.*` et l
 Le technicien travaille depuis son poste avec son compte habituel : RSAT installé sur PC-01 (*Paramètres → Système → Fonctionnalités facultatives → RSAT : Active Directory Domain Services*).
 
 <p align="center">
-  <img src="41-delegation-lockouttime.png" width="380" alt="Délégation lockoutTime">
+  <img src="captures/41-delegation-lockouttime.png" width="380" alt="Délégation lockoutTime">
   &nbsp;
-  <img src="42-dsacls-helpdesk.png" width="560" alt="dsacls">
+  <img src="captures/42-dsacls-helpdesk.png" width="560" alt="dsacls">
   <br><i>Droits sur lockoutTime · vérification avec dsacls : Reset Password, pwdLastSet, lockoutTime</i>
 </p>
 
@@ -490,23 +490,23 @@ Le technicien travaille depuis son poste avec son compte habituel : RSAT install
 | Réinitialiser le mot de passe de `adm.marc.fontaine` | ✅ « Accès refusé » |
 
 <p align="center">
-  <img src="43-helpdesk-reset-camille.png" height="230" alt="Réinitialisation par le helpdesk">
+  <img src="captures/43-helpdesk-reset-camille.png" height="230" alt="Réinitialisation par le helpdesk">
   &nbsp;
-  <img src="44-mdp-refuse-politique.png" height="160" alt="Mot de passe refusé">
+  <img src="captures/44-mdp-refuse-politique.png" height="160" alt="Mot de passe refusé">
   <br><i>Réinitialisation + déverrouillage par emma · un mot de passe trop faible est refusé</i>
 </p>
 
 <p align="center">
-  <img src="45-evenement-4767-emma.png" width="460" alt="Événement 4767">
+  <img src="captures/45-evenement-4767-emma.png" width="460" alt="Événement 4767">
   &nbsp;
-  <img src="46-evenement-4724-emma.png" width="460" alt="Événement 4724">
+  <img src="captures/46-evenement-4724-emma.png" width="460" alt="Événement 4724">
   <br><i>Traçabilité sur le DC : déverrouillage (4767) et réinitialisation (4724) faits par LAB\emma.lambert</i>
 </p>
 
 <p align="center">
-  <img src="47-helpdesk-refus-suppression.png" height="170" alt="Suppression refusée">
+  <img src="captures/47-helpdesk-refus-suppression.png" height="170" alt="Suppression refusée">
   &nbsp;
-  <img src="48-helpdesk-refus-reset-admin.png" height="170" alt="Reset admin refusé">
+  <img src="captures/48-helpdesk-refus-reset-admin.png" height="170" alt="Reset admin refusé">
   <br><i>Limites de la délégation : suppression refusée · mot de passe d'un compte admin refusé</i>
 </p>
 
@@ -525,16 +525,16 @@ Les utilisateurs retrouvent eux-mêmes une ancienne version : clic droit sur le 
 - `procedure-vpn.txt` écrasé (« Version 2 - fichier abîmé par erreur »), puis remis dans la version du cliché de 11 h 49.
 
 <p align="center">
-  <img src="49-vss-parametres.png" width="560" alt="Paramètres des clichés">
+  <img src="captures/49-vss-parametres.png" width="560" alt="Paramètres des clichés">
   &nbsp;
-  <img src="50-vss-cliche.png" width="320" alt="Cliché créé">
+  <img src="captures/50-vss-cliche.png" width="320" alt="Cliché créé">
   <br><i>Limite 4 094 Mo et planification 7 h / 12 h du lundi au vendredi · cliché créé sur E:</i>
 </p>
 
 <p align="center">
-  <img src="51-versions-precedentes.png" width="340" alt="Versions précédentes">
+  <img src="captures/51-versions-precedentes.png" width="340" alt="Versions précédentes">
   &nbsp;
-  <img src="52-restauration-procedure-vpn.png" width="520" alt="Fichier restauré">
+  <img src="captures/52-restauration-procedure-vpn.png" width="520" alt="Fichier restauré">
   <br><i>Onglet Versions précédentes · procedure-vpn.txt revenu à sa version de 11 h 48</i>
 </p>
 
@@ -552,33 +552,33 @@ Les utilisateurs retrouvent eux-mêmes une ancienne version : clic droit sur le 
 **Pas sur les contrôleurs de domaine** : un DC n'a pas de groupes locaux. La GPO est liée à `Serveurs`, pas à `Domain Controllers`.
 
 <p align="center">
-  <img src="53-gpo-panneau-config.png" width="440" alt="Paramètre panneau de configuration">
+  <img src="captures/53-gpo-panneau-config.png" width="440" alt="Paramètre panneau de configuration">
   &nbsp;
-  <img src="54-gpo-filtrage-refuser.png" width="330" alt="Refuser pour GG_Informatique">
+  <img src="captures/54-gpo-filtrage-refuser.png" width="330" alt="Refuser pour GG_Informatique">
   <br><i>Paramètre activé · GG_Informatique en Refuser « Appliquer la stratégie de groupe »</i>
 </p>
 
 <p align="center">
-  <img src="55-camille-panneau-bloque.png" width="440" alt="camille bloquée">
+  <img src="captures/55-camille-panneau-bloque.png" width="440" alt="camille bloquée">
   &nbsp;
-  <img src="56-emma-panneau-ok.png" width="500" alt="emma OK">
+  <img src="captures/56-emma-panneau-ok.png" width="500" alt="emma OK">
   <br><i>camille.faure (Compta) : « Cette opération a été annulée en raison de restrictions » · emma.lambert (Informatique) : panneau ouvert</i>
 </p>
 
 <p align="center">
-  <img src="57-gpresult-camille-3-gpo.png" width="520" alt="gpresult camille">
+  <img src="captures/57-gpresult-camille-3-gpo.png" width="520" alt="gpresult camille">
   <br><i>gpresult /r de camille : les 3 GPO utilisateur sont appliquées</i>
 </p>
 
 <p align="center">
-  <img src="58-gpo-admins-locaux.png" width="330" alt="GPO admins locaux">
+  <img src="captures/58-gpo-admins-locaux.png" width="330" alt="GPO admins locaux">
   &nbsp;
-  <img src="60-admins-locaux-fs01.png" width="400" alt="Administrateurs locaux de SRV-FS01">
+  <img src="captures/60-admins-locaux-fs01.png" width="400" alt="Administrateurs locaux de SRV-FS01">
   <br><i>Groupe local en Mettre à jour · résultat sur SRV-FS01 : DL_Serveurs_AdminLocal ajouté, les membres existants gardés</i>
 </p>
 
 <p align="center">
-  <img src="61-gpresult-fs01.png" width="520" alt="gpresult SRV-FS01">
+  <img src="captures/61-gpresult-fs01.png" width="520" alt="gpresult SRV-FS01">
   <br><i>net localgroup + gpresult /scope computer sur SRV-FS01 : C_Admins_Locaux_Serveurs appliquée</i>
 </p>
 
@@ -595,9 +595,9 @@ Get-GPOReport -All -ReportType Html -Path E:\Sauvegarde_GPO\rapport-gpo.html
 Les 6 GPO du domaine sont sauvegardées : chacune dans un dossier nommé par son identifiant, plus le rapport `rapport-gpo.html`. En entreprise, ce dossier est ensuite copié hors du serveur : une sauvegarde sur le même disque disparaît avec lui.
 
 <p align="center">
-  <img src="62-backup-gpo.png" width="460" alt="Backup-GPO">
+  <img src="captures/62-backup-gpo.png" width="460" alt="Backup-GPO">
   &nbsp;
-  <img src="63-sauvegarde-gpo-dossier.png" width="460" alt="Dossier Sauvegarde_GPO">
+  <img src="captures/63-sauvegarde-gpo-dossier.png" width="460" alt="Dossier Sauvegarde_GPO">
   <br><i>Backup-GPO -All : les 6 GPO sauvegardées · le dossier E:\Sauvegarde_GPO avec le rapport HTML</i>
 </p>
 
@@ -745,14 +745,14 @@ Les 6 GPO du domaine sont sauvegardées : chacune dans un dossier nommé par son
 </p>
 
 <p align="center">
-  <img src="31-pfsense-regles-mauvais-ordre.png" width="560" alt="Règles dans le mauvais ordre">
+  <img src="captures/31-pfsense-regles-mauvais-ordre.png" width="560" alt="Règles dans le mauvais ordre">
   &nbsp;
-  <img src="40-evenement-4767-administrateur.png" width="380" alt="Déverrouillage par Administrateur">
+  <img src="captures/40-evenement-4767-administrateur.png" width="380" alt="Déverrouillage par Administrateur">
   <br><i>Règle Block au-dessus de la règle Pass : plus personne n'accède à pfSense · déverrouillage fait avec LAB\Administrateur, impossible de savoir qui a agi</i>
 </p>
 
 <p align="center">
-  <img src="59-lusrmgr-dc-impossible.png" width="560" alt="lusrmgr sur un DC">
+  <img src="captures/59-lusrmgr-dc-impossible.png" width="560" alt="lusrmgr sur un DC">
   <br><i>Pas de groupes locaux sur un contrôleur de domaine</i>
 </p>
 
