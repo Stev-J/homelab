@@ -1,6 +1,6 @@
 # Lab 02 — Active Directory, DNS, DHCP et GPO (pfSense en passerelle)
 
-> 🟡 **En cours** — domaine, comptes, groupes, client, **serveur de fichiers**, dossiers personnels avec quotas et GPO de lecteurs réseau opérationnels. Restent : GPO de sécurité, délégation helpdesk, clichés instantanés.
+> 🟢 **Quasi terminé** — domaine, comptes, groupes, client, serveur de fichiers, quotas, GPO de lecteurs et de sécurité, politique de mots de passe, délégation helpdesk, clichés instantanés et accès restreint à pfSense opérationnels. Reste : la sauvegarde des GPO.
 
 ## 1. Objectif
 
@@ -14,6 +14,11 @@ Monter un petit système d'information d'entreprise tel qu'un technicien support
 - un serveur de fichiers dédié avec un partage par service (droits AGDLP + énumération basée sur l'accès)
 - des dossiers personnels (H:) limités par un quota, avec alerte avant blocage
 - des lecteurs réseau montés automatiquement par GPO
+- une politique de mots de passe et de verrouillage des comptes
+- une délégation helpdesk : déverrouiller un compte et réinitialiser un mot de passe sans être administrateur
+- des clichés instantanés pour restaurer un fichier supprimé ou écrasé
+- des GPO de sécurité : panneau de configuration bloqué, administrateurs locaux des serveurs gérés par groupe
+- une interface d'administration de pfSense accessible uniquement depuis le poste d'administration
 - des scénarios support réalistes : première connexion, accès refusé, quota atteint, compte expiré, limitation horaire.
 
 ## 2. Environnement
@@ -21,7 +26,7 @@ Monter un petit système d'information d'entreprise tel qu'un technicien support
 | Élément | Détail |
 |---|---|
 | Hyperviseur | VMware Workstation |
-| Pare-feu / passerelle | pfSense 2.9.0 — 2 Go RAM, 1 vCPU, 20 Go |
+| Pare-feu / passerelle | pfSense 2.9.2 (`fw01.lab.local`) — 2 Go RAM, 1 vCPU, 20 Go |
 | Contrôleur de domaine | Windows Server 2022 Standard Évaluation (build 20348) |
 | Serveur de fichiers | Windows Server 2022 — 2 vCPU, disque système 60 Go + disque de données 40 Go |
 | Poste client | Windows 11 Pro 25H2 |
@@ -77,7 +82,7 @@ Monter un petit système d'information d'entreprise tel qu'un technicien support
 | pfSense WAN (em0) | DHCP — 192.168.100.128 | - | - |
 | pfSense LAN (em1) | 10.0.10.254/24 | - | - |
 | SRV-DC01 | 10.0.10.10/24 (fixe) | 10.0.10.254 | lui-même, redirecteur vers 10.0.10.254 |
-| SRV-FS01 | 10.0.10.11/24 (fixe) | 10.0.10.254 | 10.0.10.10 |
+| SRV-FS01 | 10.0.10.11/24 (fixe) — aussi poste d'administration | 10.0.10.254 | 10.0.10.10 |
 | PC-01 | DHCP (10.0.10.100) | 10.0.10.254 | 10.0.10.10 |
 
 ## 4. Mise en place
@@ -93,6 +98,20 @@ Depuis la console pfSense :
 <p align="center">
   <img src="https://github.com/user-attachments/assets/69ae3f67-3537-4250-b914-6f51c77e0429" width="650" alt="Console pfSense : WAN et LAN configurés">
   <br><i>Console pfSense : WAN em0 en DHCP, LAN em1 en 10.0.10.254/24</i>
+</p>
+
+Puis depuis l'interface web (`https://10.0.10.254`) :
+
+- **Assistant de configuration** : nom `fw01`, domaine `lab.local`, fuseau `Europe/Paris`, mot de passe `admin` changé.
+- **Mise à jour** : *System → Update*, de 2.9.0 à **2.9.2**.
+
+pfSense affiche un avertissement : le suffixe `.local` est réservé au mDNS (Bonjour, Avahi). Dans un lab isolé, ce n'est pas gênant. En entreprise, on prend un sous-domaine d'un vrai nom (`ad.entreprise.fr`).
+
+<p align="center">
+  <img src="29-pfsense-assistant.png" width="520" alt="Assistant pfSense">
+  &nbsp;
+  <img src="28-pfsense-mise-a-jour.png" width="380" alt="pfSense 2.9.2">
+  <br><i>Assistant : nom fw01, domaine lab.local (avec l'avertissement sur .local) · pfSense à jour en 2.9.2</i>
 </p>
 
 ### 4.2 Contrôleur de domaine — réseau
@@ -357,6 +376,221 @@ Une seule GPO de lecteur suffit pour tous les services : c'est l'ABE qui adapte 
   <br><i>Paramètre du lecteur S: · résultat sur PC-01 : H: (1 Go) et S:</i>
 </p>
 
+### 4.13 Poste d'administration et accès à pfSense
+
+Par défaut, n'importe quel poste du LAN peut ouvrir la page de connexion de pfSense. Un utilisateur ne doit même pas la voir : l'interface d'administration n'est ouverte que depuis **SRV-FS01**, qui sert de poste d'administration (rebond).
+
+Pourquoi SRV-FS01 et pas le DC : on n'utilise pas le contrôleur de domaine pour naviguer ou administrer d'autres équipements. Les outils d'administration (RSAT : AD, DNS, DHCP, GPMC) sont installés sur SRV-FS01, et tout s'administre depuis là.
+
+```powershell
+Install-WindowsFeature RSAT-AD-Tools, RSAT-DNS-Server, RSAT-DHCP, GPMC
+```
+
+Dans pfSense :
+
+1. **Alias** `ADMIN_HOSTS` = `10.0.10.11` (*Firewall → Aliases*). Pour ajouter un poste d'admin plus tard, on modifie l'alias, pas les règles.
+2. **Règles LAN**, dans cet ordre :
+
+| # | Action | Source | Destination | Port | Description |
+|---|---|---|---|---|---|
+| 1 | Pass | `ADMIN_HOSTS` | This Firewall | 443 | Admin GUI depuis rebond |
+| 2 | Block | LAN subnets | This Firewall | 80-443 | Bloque GUI pour les utilisateurs |
+| 3 | Pass | LAN subnets | any | any | Default allow LAN to any rule |
+
+3. **Règle anti-blocage désactivée** (*System → Advanced → Admin Access*) : elle autorise l'interface web à tout le LAN, avant toutes les autres règles.
+
+pfSense lit les règles **de haut en bas et s'arrête à la première qui correspond**. La règle Block ne vise que le pare-feu lui-même : le DNS (53) et Internet restent ouverts pour tout le monde.
+
+<p align="center">
+  <img src="30-pfsense-alias-admin-hosts.png" width="520" alt="Alias ADMIN_HOSTS">
+  &nbsp;
+  <img src="32-pfsense-regles-lan.png" width="520" alt="Règles LAN">
+  <br><i>Alias ADMIN_HOSTS · la règle Pass du rebond est au-dessus de la règle Block</i>
+</p>
+
+<p align="center">
+  <img src="33-pfsense-pc01-bloque.png" height="260" alt="PC-01 bloqué">
+  &nbsp;
+  <img src="34-pfsense-fs01-ok.png" height="260" alt="SRV-FS01 autorisé">
+  <br><i>Même compte admin : depuis PC-01, la page ne répond pas · depuis SRV-FS01, page de connexion pfSense</i>
+</p>
+
+Le filtrage se fait sur le **poste**, pas sur le compte : même avec `adm.marc.fontaine`, PC-01 n'a pas accès.
+
+### 4.14 Politique de mots de passe et de verrouillage
+
+Dans la **Default Domain Policy** (liée au domaine). Ces paramètres ne fonctionnent qu'à ce niveau : une GPO de mots de passe liée à une OU n'a aucun effet sur les comptes du domaine.
+
+| Paramètre | Valeur |
+|---|---|
+| Longueur minimale | 12 caractères |
+| Complexité | Activée |
+| Historique | 24 mots de passe |
+| Durée de vie maximale | 365 jours |
+| Durée de vie minimale | 1 jour (empêche de repasser tout de suite à l'ancien mot de passe) |
+| Seuil de verrouillage | 5 tentatives |
+| Durée de verrouillage / réinitialisation du compteur | 15 minutes |
+
+Vérification :
+
+```powershell
+Invoke-GPUpdate -Computer SRV-DC01 -Force -RandomDelayInMinutes 0
+Get-ADDefaultDomainPasswordPolicy
+```
+
+<p align="center">
+  <img src="35-politique-mdp.png" width="460" alt="Stratégie de mot de passe">
+  &nbsp;
+  <img src="36-politique-verrouillage.png" width="460" alt="Stratégie de verrouillage">
+  <br><i>Stratégie de mot de passe · stratégie de verrouillage</i>
+</p>
+
+<p align="center">
+  <img src="37-politique-verifiee.png" width="560" alt="Get-ADDefaultDomainPasswordPolicy">
+  <br><i>En haut, les anciennes valeurs (GPO pas encore appliquée) · en bas, après le gpupdate : 5 tentatives, 15 min, 365 jours</i>
+</p>
+
+**Test** : 5 mauvais mots de passe sur PC-01 avec `camille.faure` → compte verrouillé. Sur le DC, l'événement **4740** indique le compte verrouillé **et le poste d'où venaient les tentatives** (PC-01).
+
+<p align="center">
+  <img src="38-compte-verrouille.png" height="260" alt="Compte verrouillé">
+  &nbsp;
+  <img src="39-evenement-4740.png" height="260" alt="Événement 4740">
+  <br><i>Ce que voit l'utilisateur · événement 4740 : camille.faure verrouillée, tentatives depuis PC-01</i>
+</p>
+
+### 4.15 Délégation helpdesk
+
+Le technicien N1 doit pouvoir **déverrouiller un compte** et **réinitialiser un mot de passe**, sans être administrateur du domaine.
+
+*Utilisateurs et ordinateurs AD* → clic droit sur l'OU `Utilisateurs` → **Délégation de contrôle** → groupe `DL_Helpdesk_ResetMdp` (membre : `GG_Informatique`) :
+
+1. tâche courante : *Réinitialiser les mots de passe utilisateur et forcer le changement de mot de passe à la prochaine ouverture de session* ;
+2. tâche personnalisée sur les **objets Utilisateur** : lecture et écriture de `lockoutTime` (le déverrouillage).
+
+La délégation est sur l'OU `Utilisateurs` seulement : les comptes `adm.*` et les comptes de service restent hors de portée.
+
+Le technicien travaille depuis son poste avec son compte habituel : RSAT installé sur PC-01 (*Paramètres → Système → Fonctionnalités facultatives → RSAT : Active Directory Domain Services*).
+
+<p align="center">
+  <img src="41-delegation-lockouttime.png" width="380" alt="Délégation lockoutTime">
+  &nbsp;
+  <img src="42-dsacls-helpdesk.png" width="560" alt="dsacls">
+  <br><i>Droits sur lockoutTime · vérification avec dsacls : Reset Password, pwdLastSet, lockoutTime</i>
+</p>
+
+**Test avec `emma.lambert` (Informatique) sur PC-01** :
+
+| Action | Résultat |
+|---|---|
+| Déverrouiller camille.faure | ✅ événement 4767 au nom d'emma.lambert |
+| Réinitialiser son mot de passe, avec changement obligatoire | ✅ événement 4724 au nom d'emma.lambert |
+| Mot de passe trop court | ✅ refusé par la politique |
+| Supprimer l'OU Utilisateurs ou un compte | ✅ refusé |
+| Réinitialiser le mot de passe de `adm.marc.fontaine` | ✅ « Accès refusé » |
+
+<p align="center">
+  <img src="43-helpdesk-reset-camille.png" height="230" alt="Réinitialisation par le helpdesk">
+  &nbsp;
+  <img src="44-mdp-refuse-politique.png" height="160" alt="Mot de passe refusé">
+  <br><i>Réinitialisation + déverrouillage par emma · un mot de passe trop faible est refusé</i>
+</p>
+
+<p align="center">
+  <img src="45-evenement-4767-emma.png" width="460" alt="Événement 4767">
+  &nbsp;
+  <img src="46-evenement-4724-emma.png" width="460" alt="Événement 4724">
+  <br><i>Traçabilité sur le DC : déverrouillage (4767) et réinitialisation (4724) faits par LAB\emma.lambert</i>
+</p>
+
+<p align="center">
+  <img src="47-helpdesk-refus-suppression.png" height="170" alt="Suppression refusée">
+  &nbsp;
+  <img src="48-helpdesk-refus-reset-admin.png" height="170" alt="Reset admin refusé">
+  <br><i>Limites de la délégation : suppression refusée · mot de passe d'un compte admin refusé</i>
+</p>
+
+### 4.16 Clichés instantanés (versions précédentes)
+
+Sur SRV-FS01, volume **E:** (*Propriétés → Clichés instantanés*) :
+
+- limite de **4 094 Mo** sur E: ;
+- planification **lundi-vendredi à 7 h et 12 h** (avant l'arrivée et à la pause de midi).
+
+Les utilisateurs retrouvent eux-mêmes une ancienne version : clic droit sur le dossier → **Propriétés → Versions précédentes**. Ce n'est **pas une sauvegarde** : les clichés sont sur le même disque. Si E: tombe en panne, ils disparaissent avec.
+
+**Tests** :
+
+- `test-emma.txt` supprimé, puis récupéré par emma elle-même depuis les versions précédentes du dossier Informatique (*Ouvrir*, puis copier) ;
+- `procedure-vpn.txt` écrasé (« Version 2 - fichier abîmé par erreur »), puis remis dans la version du cliché de 11 h 49.
+
+<p align="center">
+  <img src="49-vss-parametres.png" width="560" alt="Paramètres des clichés">
+  &nbsp;
+  <img src="50-vss-cliche.png" width="320" alt="Cliché créé">
+  <br><i>Limite 4 094 Mo et planification 7 h / 12 h du lundi au vendredi · cliché créé sur E:</i>
+</p>
+
+<p align="center">
+  <img src="51-versions-precedentes.png" width="340" alt="Versions précédentes">
+  &nbsp;
+  <img src="52-restauration-procedure-vpn.png" width="520" alt="Fichier restauré">
+  <br><i>Onglet Versions précédentes · procedure-vpn.txt revenu à sa version de 11 h 48</i>
+</p>
+
+### 4.17 GPO de sécurité
+
+| GPO | Liée à | Paramètre | Effet |
+|---|---|---|---|
+| `U_Restrictions_Panneau_Config` | `Utilisateurs` | Configuration utilisateur → Modèles d'administration → Panneau de configuration → *Interdire l'accès au Panneau de configuration et à l'application Paramètres du PC* : **Activé** | Panneau de configuration et Paramètres bloqués |
+| `C_Admins_Locaux_Serveurs` | `Serveurs` | Configuration ordinateur → Préférences → Utilisateurs et groupes locaux → *Administrateurs (intégré)*, action **Mettre à jour**, ajout de `LAB\DL_Serveurs_AdminLocal` | Les admins serveurs sont administrateurs locaux de chaque serveur |
+
+**Exception pour l'IT** : dans l'onglet *Délégation* de `U_Restrictions_Panneau_Config` → *Avancé* → `GG_Informatique` en **Refuser « Appliquer la stratégie de groupe »**. Le helpdesk garde son panneau de configuration.
+
+**Mettre à jour, et pas Remplacer** : la GPO ajoute le groupe sans retirer les membres existants (Administrateur, Admins du domaine). Les cases *Supprimer tous les membres* restent décochées.
+
+**Pas sur les contrôleurs de domaine** : un DC n'a pas de groupes locaux. La GPO est liée à `Serveurs`, pas à `Domain Controllers`.
+
+<p align="center">
+  <img src="53-gpo-panneau-config.png" width="440" alt="Paramètre panneau de configuration">
+  &nbsp;
+  <img src="54-gpo-filtrage-refuser.png" width="330" alt="Refuser pour GG_Informatique">
+  <br><i>Paramètre activé · GG_Informatique en Refuser « Appliquer la stratégie de groupe »</i>
+</p>
+
+<p align="center">
+  <img src="55-camille-panneau-bloque.png" width="440" alt="camille bloquée">
+  &nbsp;
+  <img src="56-emma-panneau-ok.png" width="500" alt="emma OK">
+  <br><i>camille.faure (Compta) : « Cette opération a été annulée en raison de restrictions » · emma.lambert (Informatique) : panneau ouvert</i>
+</p>
+
+<p align="center">
+  <img src="57-gpresult-camille-3-gpo.png" width="520" alt="gpresult camille">
+  <br><i>gpresult /r de camille : les 3 GPO utilisateur sont appliquées</i>
+</p>
+
+<p align="center">
+  <img src="58-gpo-admins-locaux.png" width="330" alt="GPO admins locaux">
+  &nbsp;
+  <img src="60-admins-locaux-fs01.png" width="400" alt="Administrateurs locaux de SRV-FS01">
+  <br><i>Groupe local en Mettre à jour · résultat sur SRV-FS01 : DL_Serveurs_AdminLocal ajouté, les membres existants gardés</i>
+</p>
+
+<p align="center">
+  <img src="61-gpresult-fs01.png" width="520" alt="gpresult SRV-FS01">
+  <br><i>net localgroup + gpresult /scope computer sur SRV-FS01 : C_Admins_Locaux_Serveurs appliquée</i>
+</p>
+
+### 4.18 Sauvegarde des GPO
+
+```powershell
+New-Item E:\Sauvegarde_GPO -ItemType Directory -Force
+Backup-GPO -All -Path E:\Sauvegarde_GPO
+Get-GPOReport -All -ReportType Html -Path E:\Sauvegarde_GPO\rapport-gpo.html
+```
+
+`Backup-GPO` permet de restaurer une GPO supprimée ou cassée (`Restore-GPO`). Le rapport HTML liste tous les paramètres de toutes les GPO sur une seule page.
 
 ## 5. Tests de recette
 
@@ -379,7 +613,19 @@ Une seule GPO de lecteur suffit pour tous les services : c'est l'ABE qui adapte 
 | Dépassement du quota | Fichier de 1,2 Go dans H: | ✅ « Espace insuffisant sur le disque » |
 | Alerte à 85 % | Fichier de 900 Mo → observateur d'événements de SRV-FS01 | ✅ SRMSVC 12325 |
 | GPO lecteurs | `gpresult /r` sur PC-01 | ✅ `U_Lecteur_S_Entreprise` appliquée |
-| GPO panneau de configuration, mots de passe | `gpresult /r` | ⏳ à venir |
+| Interface pfSense depuis le rebond | `https://10.0.10.254` sur SRV-FS01 | ✅ page de connexion |
+| Interface pfSense depuis un poste utilisateur ou le DC | `https://10.0.10.254` sur PC-01 et SRV-DC01 | ✅ pas de réponse |
+| DNS et Internet toujours ouverts | `Test-NetConnection 10.0.10.254 -Port 53`, navigation | ✅ |
+| Politique de mots de passe | `Get-ADDefaultDomainPasswordPolicy` | ✅ 12 caractères, complexité, 5 tentatives, 15 min |
+| Verrouillage après 5 échecs | 5 mauvais mots de passe sur PC-01 | ✅ compte verrouillé, événement 4740 (appelant PC-01) |
+| Déverrouillage et réinitialisation par le helpdesk | `emma.lambert` sur PC-01 avec RSAT | ✅ événements 4767 et 4724 à son nom |
+| Limites de la délégation | Supprimer un compte, réinitialiser un compte `adm.*` | ✅ refusé |
+| Fichier supprimé récupéré par l'utilisateur | Versions précédentes du dossier Informatique | ✅ |
+| Fichier écrasé restauré | `procedure-vpn.txt` remis à la version du cliché | ✅ |
+| Panneau de configuration bloqué | camille.faure | ✅ « annulée en raison de restrictions » |
+| Exception IT | emma.lambert | ✅ panneau ouvert |
+| Administrateurs locaux des serveurs | `net localgroup Administrateurs` sur SRV-FS01 | ✅ `LAB\DL_Serveurs_AdminLocal` présent |
+| GPO ordinateur appliquée | `gpresult /r /scope computer` sur SRV-FS01 | ✅ `C_Admins_Locaux_Serveurs` |
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/7ac85957-bfa8-4d4a-9529-522eadc24ad8" width="650" alt="Groupes de l'utilisateur emma.lambert">
@@ -441,6 +687,10 @@ Une seule GPO de lecteur suffit pour tous les services : c'est l'ABE qui adapte 
 | « Votre compte possède une limitation horaire d'utilisation » | Onglet Compte → Horaires d'accès : lundi-vendredi 5 h-20 h, tentative un samedi | Horaires élargis après accord du responsable |
 | « Le compte de l'utilisateur a expiré » (prestataire) | Onglet Compte → Date d'expiration dépassée | Nouvelle date de fin après validation du responsable du contrat. Jamais « Jamais » sur un compte externe |
 | « Je n'ai toujours pas accès » juste après un ajout dans un groupe | Les groupes ne sont chargés qu'à l'ouverture de session (`whoami /groups`) | Déconnexion / reconnexion |
+| « Mon compte est verrouillé » | Observateur d'événements du DC, journal Sécurité, filtre **4740** : compte et poste d'origine des tentatives | Déverrouillage par le helpdesk (4767). Si le poste d'origine n'est pas celui de l'utilisateur : ancien mot de passe enregistré quelque part, ou tentative suspecte à signaler |
+| « J'ai oublié mon mot de passe » | Identité de l'utilisateur vérifiée avant toute action | Réinitialisation avec *L'utilisateur doit changer le mot de passe à la prochaine ouverture de session* : le technicien ne connaît jamais le mot de passe définitif |
+| « J'ai supprimé / écrasé un fichier » | Heure de la dernière bonne version, clichés disponibles dans *Versions précédentes* | L'utilisateur restaure lui-même, ou le technicien le fait depuis le serveur. Au-delà des clichés : sauvegarde |
+| « Je n'arrive pas à ouvrir le panneau de configuration » | `gpresult /r` : `U_Restrictions_Panneau_Config` appliquée | Fonctionnement voulu. Le besoin (imprimante, réseau…) est traité par le support |
 
 <p align="center">
   <img src="captures/14-acces-refuse-explorateur.png" height="170" alt="Accès au dossier de destination refusé">
@@ -472,10 +722,28 @@ Une seule GPO de lecteur suffit pour tous les services : c'est l'ABE qui adapte 
 | Utilisateur en contrôle total sur son dossier perso | Comportement par défaut de la console AD | Script de correction en Modification |
 | « Le dossier de base n'a pas été créé car il existe déjà » | La console AD ne modifie jamais un dossier existant | Normal : vérifier à la main les droits du dossier existant |
 | `dir` sur un dossier interdit répond « n'existe pas » au lieu de « accès refusé » | Sans aucun droit, PowerShell ne peut même pas lire les propriétés du dossier | Comportement attendu : l'accès est bloqué et l'existence du dossier n'est pas révélée |
+| Plus aucun accès à l'interface pfSense, même depuis le rebond | Règle Block placée **au-dessus** de la règle Pass : pfSense s'arrête à la première règle qui correspond | Règle Pass `ADMIN_HOSTS` déplacée au-dessus de la règle Block |
+| Interface pfSense toujours inaccessible depuis SRV-FS01 après correction | `10.0.10.254` tapé sans `https://` : le navigateur passait par le port 80, bloqué | `https://10.0.10.254`. Diagnostic : `Test-NetConnection 10.0.10.254 -Port 443` → `True` |
+| Commandes difficiles à taper dans la console pfSense | Clavier QWERTY dans la console de la VM | Commandes simples sans pipe : `grep 443 /tmp/rules.debug`, `pfctl -t ADMIN_HOSTS -T show` |
+| `Get-ADDefaultDomainPasswordPolicy` affiche encore l'ancienne politique | `Invoke-GPUpdate` applique la GPO avec un délai aléatoire (jusqu'à 10 min) | `Invoke-GPUpdate -Computer SRV-DC01 -Force -RandomDelayInMinutes 0` |
+| Premier déverrouillage fait avec `LAB\Administrateur` | Compte partagé : l'événement 4767 indique « Administrateur », pas le nom du technicien | Toujours un compte nominatif (`adm.*` ou compte helpdesk délégué) : chaque action est attribuée à une personne |
+| `lusrmgr.msc` : « ce composant ne peut pas être utilisé sur un contrôleur de domaine » | Test lancé sur SRV-DC01 : un DC n'a pas de groupes locaux | Test refait sur SRV-FS01. C'est aussi pour ça que la GPO n'est pas liée aux Domain Controllers |
 
 <p align="center">
   <img src="captures/25-uac-continuer.png" width="650" alt="Message UAC avec bouton Continuer">
   <br><i>Le piège : cliquer sur « Continuer » ajoute le compte de l'admin directement dans les droits du dossier</i>
+</p>
+
+<p align="center">
+  <img src="31-pfsense-regles-mauvais-ordre.png" width="560" alt="Règles dans le mauvais ordre">
+  &nbsp;
+  <img src="40-evenement-4767-administrateur.png" width="380" alt="Déverrouillage par Administrateur">
+  <br><i>Règle Block au-dessus de la règle Pass : plus personne n'accède à pfSense · déverrouillage fait avec LAB\Administrateur, impossible de savoir qui a agi</i>
+</p>
+
+<p align="center">
+  <img src="59-lusrmgr-dc-impossible.png" width="560" alt="lusrmgr sur un DC">
+  <br><i>Pas de groupes locaux sur un contrôleur de domaine</i>
 </p>
 
 ## 7. Ce que j'ai appris
@@ -495,16 +763,28 @@ Une seule GPO de lecteur suffit pour tous les services : c'est l'ABE qui adapte 
 - **Les droits sont enregistrés par SID**, pas par nom : on peut renommer un groupe sans rien casser, mais un groupe supprimé puis recréé perd tous ses accès.
 - **Simuler avant de supprimer** (`-WhatIf`) et **vérifier les membres d'un groupe** avant de le supprimer.
 - **Faire une fois à la main, puis automatiser** : Compta en graphique, les autres dossiers par script, et un contrôle par script à la fin.
+- **Pare-feu : la première règle qui correspond gagne.** Les exceptions (Pass) passent avant les interdictions (Block).
+- **On filtre l'administration par poste** : un compte admin volé ne suffit pas s'il faut aussi être sur le poste d'administration.
+- **La politique de mots de passe se règle au niveau du domaine** (Default Domain Policy), pas sur une OU.
+- **L'événement 4740 donne le poste d'origine** d'un verrouillage : c'est le premier réflexe face à un compte qui se verrouille tout seul.
+- **Déléguer plutôt que donner les droits admin** : le helpdesk fait le travail courant, avec une trace à son nom, sans pouvoir toucher aux comptes sensibles.
+- **Compte nominatif pour chaque action** : avec `Administrateur`, le journal ne dit pas qui a agi.
+- **Les clichés instantanés ne sont pas une sauvegarde** : ils dépannent vite, mais ils sont sur le même disque.
+- **Refuser « Appliquer la stratégie »** pour exclure un groupe d'une GPO, plutôt que de créer une OU à part.
+- **Groupe local en « Mettre à jour »** : on ajoute sans casser ce qui existe.
 
 ## Prochaines étapes
 
-- [ ] Assistant web pfSense (hostname, domaine, fuseau, mot de passe admin)
+- [x] Assistant web pfSense (hostname, domaine, fuseau, mot de passe admin) et mise à jour en 2.9.2
+- [x] Interface pfSense accessible uniquement depuis le poste d'administration SRV-FS01
 - [x] Serveur de fichiers dédié SRV-FS01, partages par service avec droits NTFS AGDLP et énumération basée sur l'accès
 - [x] Dossiers personnels H: avec quota FSRM et alerte
 - [x] GPO de lecteurs réseau (S: et libellé de H:)
-- [ ] GPO : blocage du panneau de configuration, politique de mots de passe
-- [ ] GPO groupes restreints : `DL_Serveurs_AdminLocal` dans les Administrateurs locaux des serveurs
-- [ ] Clichés instantanés sur E: (scénario « j'ai supprimé un fichier par erreur »)
-- [ ] Délégation helpdesk : réinitialisation et déverrouillage des comptes par le groupe Informatique, sans droits admin
-- [ ] Scénarios support documentés pas à pas
-- [ ] Export des GPO (`Backup-GPO -All -Path C:\GPO`)
+- [x] Politique de mots de passe et de verrouillage
+- [x] GPO : blocage du panneau de configuration, sauf pour l'IT
+- [x] GPO : `DL_Serveurs_AdminLocal` dans les Administrateurs locaux des serveurs
+- [x] Clichés instantanés sur E: (scénario « j'ai supprimé un fichier par erreur »)
+- [x] Délégation helpdesk : réinitialisation et déverrouillage des comptes par le groupe Informatique, sans droits admin
+- [x] Scénarios support documentés
+- [ ] Sauvegarde des GPO (`Backup-GPO`) et rapport HTML
+- [ ] Amélioration possible : audit de la création de processus (événement 4688) pour savoir qui tente d'ouvrir le panneau de configuration
