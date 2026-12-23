@@ -213,9 +213,9 @@ Deux niveaux seulement pour les utilisateurs. Un niveau « Écriture » sans sup
 
 Autres groupes :
 
-- `DL_Entreprise_CT` ← `GG_Admins_Serveurs` : contrôle total sur `\\SRV-FS01\Entreprise` ;
-- `DL_Perso_CT` ← `GG_Admins_Serveurs` : contrôle total sur `\\SRV-FS01\Perso$` ;
-- `DL_Helpdesk_ResetMdp` ← `GG_Informatique` : délégation de la réinitialisation des mots de passe ;
+- `DL_Entreprise_CT` ← `GG_Admins_Serveurs` : contrôle total sur `\\SRV-FS01\Entreprise`
+- `DL_Perso_CT` ← `GG_Admins_Serveurs` : contrôle total sur `\\SRV-FS01\Perso$`
+- `DL_Helpdesk_ResetMdp` ← `GG_Informatique` : délégation de la réinitialisation des mots de passe
 - `DL_Serveurs_AdminLocal` ← `GG_Admins_Serveurs` : administrateurs locaux des serveurs.
 
 Nommage : `GG_<service>` = les personnes, `DL_<ressource>_<droit>` = l'accès (L = lecture, M = modification, CT = contrôle total). Chaque groupe a une description renseignée.
