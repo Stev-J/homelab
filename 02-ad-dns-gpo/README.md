@@ -1,6 +1,6 @@
 # Lab 02 — Active Directory, DNS, DHCP et GPO (pfSense en passerelle)
 
-> 🟢 **Quasi terminé** — domaine, comptes, groupes, client, serveur de fichiers, quotas, GPO de lecteurs et de sécurité, politique de mots de passe, délégation helpdesk, clichés instantanés et accès restreint à pfSense opérationnels. Reste : la sauvegarde des GPO.
+> ✅ **Terminé** — domaine, comptes, groupes, client, serveur de fichiers, quotas, GPO de lecteurs et de sécurité, politique de mots de passe, délégation helpdesk, clichés instantanés, accès restreint à pfSense et sauvegarde des GPO.
 
 ## 1. Objectif
 
@@ -592,6 +592,15 @@ Get-GPOReport -All -ReportType Html -Path E:\Sauvegarde_GPO\rapport-gpo.html
 
 `Backup-GPO` permet de restaurer une GPO supprimée ou cassée (`Restore-GPO`). Le rapport HTML liste tous les paramètres de toutes les GPO sur une seule page.
 
+Les 6 GPO du domaine sont sauvegardées : chacune dans un dossier nommé par son identifiant, plus le rapport `rapport-gpo.html`. En entreprise, ce dossier est ensuite copié hors du serveur : une sauvegarde sur le même disque disparaît avec lui.
+
+<p align="center">
+  <img src="62-backup-gpo.png" width="460" alt="Backup-GPO">
+  &nbsp;
+  <img src="63-sauvegarde-gpo-dossier.png" width="460" alt="Dossier Sauvegarde_GPO">
+  <br><i>Backup-GPO -All : les 6 GPO sauvegardées · le dossier E:\Sauvegarde_GPO avec le rapport HTML</i>
+</p>
+
 ## 5. Tests de recette
 
 | Test | Commande / action | Résultat |
@@ -626,6 +635,7 @@ Get-GPOReport -All -ReportType Html -Path E:\Sauvegarde_GPO\rapport-gpo.html
 | Exception IT | emma.lambert | ✅ panneau ouvert |
 | Administrateurs locaux des serveurs | `net localgroup Administrateurs` sur SRV-FS01 | ✅ `LAB\DL_Serveurs_AdminLocal` présent |
 | GPO ordinateur appliquée | `gpresult /r /scope computer` sur SRV-FS01 | ✅ `C_Admins_Locaux_Serveurs` |
+| Sauvegarde des GPO | `Backup-GPO -All -Path E:\Sauvegarde_GPO` | ✅ 6 GPO sauvegardées + rapport HTML |
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/7ac85957-bfa8-4d4a-9529-522eadc24ad8" width="650" alt="Groupes de l'utilisateur emma.lambert">
@@ -786,5 +796,5 @@ Get-GPOReport -All -ReportType Html -Path E:\Sauvegarde_GPO\rapport-gpo.html
 - [x] Clichés instantanés sur E: (scénario « j'ai supprimé un fichier par erreur »)
 - [x] Délégation helpdesk : réinitialisation et déverrouillage des comptes par le groupe Informatique, sans droits admin
 - [x] Scénarios support documentés
-- [ ] Sauvegarde des GPO (`Backup-GPO`) et rapport HTML
+- [x] Sauvegarde des GPO (`Backup-GPO`) et rapport HTML
 - [ ] Amélioration possible : audit de la création de processus (événement 4688) pour savoir qui tente d'ouvrir le panneau de configuration
